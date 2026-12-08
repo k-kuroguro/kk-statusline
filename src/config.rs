@@ -1,4 +1,4 @@
-//! 組み込みの既定値にユーザーの TOML を重ねて設定を作る。
+//! Users write only the keys they change, so the embedded defaults fill in the rest.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -26,7 +26,7 @@ pub struct Config {
 pub struct Refresh {
    pub ttl: u64,
    pub retry: u64,
-   /// キャッシュがないときに描画中で待つ上限 (git のみ)
+   /// Only git may block a render on a cold cache; this caps how long.
    #[serde(default)]
    pub wait_ms: u64,
 }
@@ -67,12 +67,12 @@ pub enum Group {
    Labeled { label: String, items: Vec<String> },
 }
 
-/// ある幅における項目の設定。
+/// Breakpoints change item settings by width, so an item is resolved for the current width.
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
 pub struct Item {
    pub show: Option<bool>,
-   /// "short" で短い表示にする
+   /// "short" exists for narrow terminals where the full form doesn't fit.
    pub format: Option<String>,
    pub color: Option<String>,
    pub label: Option<String>,
@@ -84,7 +84,7 @@ pub struct Item {
    pub bar_max: usize,
    pub warn: Option<f64>,
    pub crit: Option<f64>,
-   /// 置き場所の上書き (1 始まりの行番号と "left" / "right")
+   /// Lets an item move rows at a breakpoint without rewriting the whole layout.
    pub line: Option<usize>,
    pub side: Option<String>,
 }
@@ -98,7 +98,7 @@ impl Config {
       Some(base.join("kk-statusline/config.toml"))
    }
 
-   /// 壊れた設定は理由を stderr に出して既定値を使う。
+   /// A broken user config must not blank the status line, so fall back to the defaults.
    pub fn load() -> Config {
       let user = Self::path().and_then(|p| match std::fs::read_to_string(&p) {
          Ok(s) => Some(s),
@@ -122,7 +122,7 @@ impl Config {
       let mut base: Table = toml::from_str(DEFAULT)?;
       merge(&mut base, toml::from_str(user)?);
       let config: Config = Value::Table(base).try_into()?;
-      // 項目の型の誤りもここで検出する
+      // Item type errors only appear after breakpoints are merged, so check them here.
       for table in config.items.values() {
          for width in config.breakpoints.values().chain([&0]) {
             config.resolve(table, *width)?;
@@ -163,7 +163,7 @@ impl Config {
 
 impl Default for Config {
    fn default() -> Self {
-      // 既定値が読めることはテストで保証する
+      // A panic here would blank every render, so a test guards the built-in defaults instead.
       Self::parse("").expect("built-in default.toml")
    }
 }

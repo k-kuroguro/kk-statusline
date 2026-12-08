@@ -1,4 +1,4 @@
-//! stdin の JSON。型の違いや欠落があっても読めるものだけ使う。
+//! The payload shape changes across Claude Code versions, so every field is optional.
 
 use serde_json::Value;
 

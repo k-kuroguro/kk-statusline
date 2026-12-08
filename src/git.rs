@@ -1,5 +1,5 @@
-//! git の情報。描画はキャッシュを読み、古ければ裏で更新する。
-//! キャッシュがないときだけ、上限を決めて描画中に git を呼ぶ。
+//! git can be slow on large repos, so renders read the cache and refresh in the background.
+//! A cold cache is the only case that calls git inline, and only up to a deadline.
 
 use crate::{cache, config::Config, run::run};
 use serde::{Deserialize, Serialize};
@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-/// ロックを期限切れとみなす秒数
+/// A crashed refresh leaves its lock behind; expire it so the cache can recover.
 const LOCK_EXPIRY: u64 = 60;
 
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 #[serde(default)]
 pub struct Status {
-   /// ブランチ名。detached なら None
+   /// None when HEAD is detached; the short sha is shown instead.
    pub branch: Option<String>,
    pub sha: Option<String>,
    pub ahead: u64,
@@ -31,7 +31,7 @@ pub struct Status {
    fetched_at: i64,
 }
 
-/// git を呼ばずに作業ツリーの根を探す。
+/// Walking up for `.git` avoids spawning git just to find the repo root.
 pub fn root(dir: &Path) -> Option<&Path> {
    dir.ancestors().find(|d| d.join(".git").exists())
 }
@@ -50,14 +50,14 @@ fn cache_key(root: &Path) -> String {
    cache::key("git", &[&root.to_string_lossy()])
 }
 
-/// キャッシュを返し、古ければ裏で更新する。キャッシュがなければその場で取る。
+/// Stale data is returned on purpose: an old value beats blocking the render.
 pub fn load(config: &Config, dir: &Path) -> Option<Status> {
    let root = root(dir)?;
    let key = cache_key(root);
    let mut status: Option<Status> = cache::read(&key).and_then(|v| serde_json::from_value(v).ok());
-   // 裏で実行中か失敗直後なら、描画を待たせない
+   // A refresh is already running or just failed, so don't block the render on git again.
    if status.is_none() && !cache::busy(&key, config.git.retry, LOCK_EXPIRY) {
-      // ロックは取らない。描画がキャンセルされても残るものがないようにする
+      // No lock here: a render cancelled mid-collect must not leave one behind.
       status = collect(
          root,
          Instant::now() + Duration::from_millis(config.git.wait_ms),
@@ -88,7 +88,7 @@ fn git(root: &Path, args: &[&str], deadline: Instant) -> Option<String> {
       .arg("-C")
       .arg(root)
       .args(args)
-      // 呼び出し元の環境が別のリポジトリを指さないようにする
+      // A parent git process may export these, which would point us at another repo.
       .env_remove("GIT_DIR")
       .env_remove("GIT_WORK_TREE")
       .env_remove("GIT_INDEX_FILE");
@@ -163,7 +163,7 @@ fn collect(root: &Path, deadline: Instant) -> Option<Status> {
    let mut dirs = dirs.lines();
    let git_dir = PathBuf::from(dirs.next()?);
    let common = PathBuf::from(dirs.next()?);
-   // 実行中の変更を次の描画で拾えるように、先に mtime を取る
+   // Read mtimes before git runs, so a change made during collection still looks stale next render.
    let mut status = Status {
       linked_worktree: git_dir != common,
       mtimes: mtimes(&git_dir),
@@ -175,7 +175,7 @@ fn collect(root: &Path, deadline: Instant) -> Option<Status> {
       &git(root, &["status", "--porcelain=v2", "--branch"], deadline)?,
       &mut status,
    );
-   // stash がなければ失敗する
+   // Repos without any stash fail this command; that means zero, not an error.
    status.stash = git(
       root,
       &["rev-list", "--walk-reflogs", "--count", "refs/stash", "--"],
@@ -198,7 +198,7 @@ fn collect(root: &Path, deadline: Instant) -> Option<Status> {
       )?,
       &mut status,
    );
-   // stash の失敗は無視するので、時間切れはここでも確かめる
+   // The stash call ignores failure, so the deadline has to be checked here.
    (Instant::now() < deadline).then_some(status)
 }
 

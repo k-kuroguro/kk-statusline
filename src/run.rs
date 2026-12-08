@@ -1,4 +1,4 @@
-//! タイムアウト付きの子プロセス実行。
+//! Children run in their own process group, since a shell can leave grandchildren behind.
 
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
@@ -9,13 +9,13 @@ use std::time::{Duration, Instant};
 const MAX_OUTPUT: u64 = 1 << 20;
 
 fn kill_group(id: u32) {
-   // SAFETY: 自分が作ったプロセスグループにシグナルを送るだけ
+   // SAFETY: the group was created by process_group(0) above, so it is our own child's.
    unsafe {
       libc::kill(-(id as i32), libc::SIGKILL);
    }
 }
 
-/// 成功したときの標準出力を返す。時間切れならプロセスグループごと止める。
+/// Only stdout on success. A timeout kills the whole group, not just the leader.
 pub fn run(mut command: Command, input: &[u8], timeout: Duration) -> Option<String> {
    let mut child = command
       .process_group(0)
@@ -43,7 +43,7 @@ pub fn run(mut command: Command, input: &[u8], timeout: Duration) -> Option<Stri
          _ => break None,
       }
    };
-   // 残った子がパイプを握り続けないようにする
+   // A leftover grandchild would keep the stdout pipe open and block the reader forever.
    kill_group(child.id());
    let _ = child.wait();
    let out = reader.join().ok()?;

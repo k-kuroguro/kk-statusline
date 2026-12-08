@@ -1,4 +1,4 @@
-//! 表示幅、切り詰め、色、数値の書式。
+//! Every width decision goes through here, so columns stay consistent across items.
 
 use crate::config::Config;
 use unicode_width::UnicodeWidthChar;
@@ -15,7 +15,7 @@ fn char_width(c: char, nerd: usize) -> usize {
    }
 }
 
-/// ANSI (SGR) と OSC8 を除いた表示幅。
+/// Escapes take no columns, so widths must be measured on the visible text only.
 pub fn width(s: &str, nerd: usize) -> usize {
    let mut chars = s.chars().peekable();
    let mut total = 0;
@@ -45,7 +45,7 @@ pub fn width(s: &str, nerd: usize) -> usize {
    total
 }
 
-/// 外から来た文字列から制御文字を除く。
+/// Untrusted text (session names, command output) could move the cursor or flip bidi order.
 pub fn clean(s: &str) -> String {
    s.chars()
       .filter(|c| {
@@ -54,7 +54,7 @@ pub fn clean(s: &str) -> String {
       .collect()
 }
 
-/// エスケープを含まない文字列を `max` 列に収める。
+/// Counts columns, not bytes or chars: CJK and Nerd Font glyphs take more than one.
 pub fn truncate(s: &str, max: usize, ellipsis: &str, nerd: usize) -> String {
    if width(s, nerd) <= max {
       return s.to_string();
@@ -133,7 +133,7 @@ pub fn tokens(count: u64, decimals: usize) -> String {
    }
 }
 
-/// `6d23h59m` 形式。0 の単位は省く。
+/// Compact form, so reset times fit in a narrow row.
 pub fn duration(seconds: i64) -> String {
    let s = seconds.max(0);
    let (d, h, m) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
@@ -145,7 +145,7 @@ pub fn duration(seconds: i64) -> String {
    if out.is_empty() { "0m".into() } else { out }
 }
 
-/// 秒まで出すカウントダウン。
+/// Seconds are shown because the last minute before a cache expires is what matters.
 pub fn countdown(seconds: i64) -> String {
    let (h, m, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
    if h > 0 {

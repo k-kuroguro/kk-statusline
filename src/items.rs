@@ -1,4 +1,4 @@
-//! 項目ごとの内容を作る。値がない項目は None を返し、ラベルごと消える。
+//! An item with no value returns None, so its label disappears too and no stray text is left.
 
 use crate::config::{Config, Item};
 use crate::git::Status;
@@ -9,7 +9,7 @@ use crate::{cache, external, git};
 use std::cell::OnceCell;
 use std::path::Path;
 
-/// TTL の終わり際はこの秒数だけ早く cold にする。
+/// TTL is reported to the second, so go cold a few seconds early rather than show a dead cache as warm.
 const SAFETY_MARGIN: i64 = 5;
 
 pub struct Context<'a> {
@@ -20,7 +20,7 @@ pub struct Context<'a> {
    tokens: OnceCell<Option<(u64, u64)>>,
 }
 
-/// 項目の内容。バーと切り詰め可能な部分は幅が決まってから組み立てる。
+/// Bars and truncatable text need the final width, so they are built after layout.
 pub enum Content {
    Text(String),
    Bar {
@@ -28,7 +28,7 @@ pub enum Content {
       color: String,
       tail: String,
    },
-   /// `head` の後に、必要なら切り詰める `body` が続く
+   /// `body` is the only part cut when the row is too narrow, so `head` stays readable.
    Shrink {
       head: String,
       body: String,
@@ -72,7 +72,7 @@ impl<'a> Context<'a> {
          ) else {
             return latest();
          };
-         // まだ数えられない間は 0 を出す
+         // Show 0 until the first count lands, rather than hiding the item and shifting the row.
          Some(match transcript::load(session, path) {
             Tokens::Total(i, o) => (i, o),
             Tokens::Pending => (0, 0),
@@ -303,7 +303,7 @@ impl<'a> Context<'a> {
          .input
          .u64("/context_window/context_window_size")
          .filter(|s| *s > 0)?;
-      // 初回応答前と compact 直後は量が分からない
+      // current_usage is absent before the first response and right after compact, so fall back.
       let used = match self.cache_usage("input_tokens") {
          Some(input) => Some(
             input
@@ -343,19 +343,19 @@ impl<'a> Context<'a> {
          .f64(&format!("/rate_limits/{window}/resets_at"))
          .map(|t| t as i64);
       let color = self.threshold_color(item, percent);
-      // 行をまたいで揃うよう固定幅にする
+      // Fixed width so the usage columns line up across rows.
       let mut tail = paint(
          self.config,
          &color,
          &format!("{:>6}", format!("{percent:.1}%")),
       );
-      // 100% でもバーとの間を空ける
+      // At 100.0% the number would touch the bar, so keep a space.
       if percent >= 99.95 {
          tail.insert(0, ' ');
       }
       if let Some(t) = resets.filter(|_| !short) {
          let reset = self.config.symbol("reset");
-         // 期限を過ぎたら残り時間は出さず、揃うよう同じ幅を空ける
+         // A same-width blank after the reset keeps the row from shifting.
          let rest = if t > self.now {
             format!("{reset}{:>8}", text::duration(t - self.now))
          } else {
@@ -422,7 +422,7 @@ impl<'a> Context<'a> {
                return self.plain(item, format!("{} HOT", self.config.symbol("hot")));
             }
             Tail::Idle(at, written) => {
-               // resume 直後など `prompt_cache` がない間は、transcript の TTL を使う
+               // `prompt_cache` is missing right after resume, so the transcript's TTL is the only source.
                ttl = written.unwrap_or(ttl);
                ttl - SAFETY_MARGIN - (self.now - at)
             }

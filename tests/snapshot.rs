@@ -1,4 +1,4 @@
-//! fixture ごとの出力を比べる。`UPDATE_SNAPSHOTS=1 cargo test` で更新する。
+//! Compares plain text, so any layout change shows up as a readable diff.
 
 use std::fs;
 use std::io::Write;
@@ -40,7 +40,7 @@ impl Case {
          .last()
          .unwrap()
          .to_string();
-      // transcript は初回の読み込みも含めて確かめる
+      // Use the real transcript so the first read is covered, not only a resume.
       let transcript = root().join("tests/fixtures/transcript.jsonl");
       let input = fs::read_to_string(root().join(format!("tests/fixtures/{json}.json")))
          .unwrap()
@@ -92,7 +92,7 @@ impl Case {
       )
    }
 
-   /// 裏の更新がすべて終わるまで待つ。
+   /// Refreshes outlive the render, so wait for their locks before reading results.
    fn settle(&self) {
       let cache = self.dir.join("cache/kk-statusline");
       let deadline = Instant::now() + Duration::from_secs(20);
@@ -105,7 +105,7 @@ impl Case {
       }
    }
 
-   /// キャッシュを作ってから描画した結果。
+   /// The first render only starts the refresh; the second one shows its result.
    fn warm(&self) -> String {
       self.run();
       self.settle();
@@ -120,7 +120,7 @@ impl Drop for Case {
    }
 }
 
-/// エスケープと OSC8 を除いた見た目。
+/// Escapes and OSC 8 links would make the snapshots unreadable.
 fn plain(s: &str) -> String {
    let mut out = String::new();
    let mut chars = s.chars().peekable();
@@ -185,7 +185,7 @@ fn no_line_exceeds_the_available_width() {
    for columns in 10..200 {
       case.columns = columns;
       for line in plain(&case.run().0).lines() {
-         // 󰜗 などの私用領域は 1 列
+         // Nerd Font glyphs live in the private use area and are one column wide.
          assert!(line.width() <= columns - 4, "{columns}: {line}");
       }
    }
@@ -261,7 +261,7 @@ fn breakpoints_move_and_hide_items() {
    );
 }
 
-/// 初回応答前と compact 直後は量が分からないので、0 ではなく `??` を出す。
+/// Before the first response there is no context size, so 0 would be a lie. Show `??`.
 #[test]
 fn unknown_context_shows_question_marks() {
    for fixture in ["first", "compact"] {
@@ -275,7 +275,7 @@ fn unknown_context_shows_question_marks() {
    }
 }
 
-/// 期限を過ぎた枠はバーと % を残し、残り時間の場所を空白で埋める。
+/// A blank of the same width keeps the columns aligned after the reset time passes.
 #[test]
 fn expired_usage_window_keeps_columns_aligned() {
    let mut case = Case::new("expired", "full", "nongit", 160);

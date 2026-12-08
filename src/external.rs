@@ -1,4 +1,4 @@
-//! PR タイトル (`gh`) と任意コマンドの項目。
+//! `gh` and user commands can be slow or hang, so their values come from the background.
 
 use crate::{cache, config, run::run, text};
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ pub fn command_output(
    Some(text::clean(entry?["value"].as_str()?)).filter(|s| !s.is_empty())
 }
 
-/// コマンドは引数ではなくユーザーの設定から引き直す。
+/// Re-read the config here, so a command changed after the spawn isn't run from a stale copy.
 pub fn refresh_command(key: &str, name: &str, dir: &str, stdin: &[u8]) -> bool {
    let config = config::Config::load();
    let Some(spec) = config.commands.get(name) else {
