@@ -1,0 +1,7 @@
+#!/bin/sh
+# テスト用の gh。--jq があればタイトルだけ、なければ JSON を返す。
+title='feat: 日本語を含む長いプルリクエストのタイトル 🚀 add a status line written in Rust'
+case "$*" in
+*--jq*) printf '%s\n' "$title" ;;
+*) printf '{"number":1234,"url":"https://github.com/example/repo/pull/1234","title":"%s","state":"OPEN","reviewDecision":""}\n' "$title" ;;
+esac

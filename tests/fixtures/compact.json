@@ -1,0 +1,73 @@
+{
+  "cwd": "__CWD__",
+  "session_id": "fixture",
+  "transcript_path": "__TRANSCRIPT__",
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5 (1M context)"
+  },
+  "workspace": {
+    "current_dir": "__CWD__",
+    "project_dir": "__CWD__",
+    "added_dirs": [],
+    "repo": {
+      "host": "github.com",
+      "owner": "example",
+      "name": "repo"
+    }
+  },
+  "version": "2.1.300",
+  "output_style": {
+    "name": "default"
+  },
+  "cost": {
+    "total_cost_usd": 1.2,
+    "total_duration_ms": 45000,
+    "total_api_duration_ms": 2300,
+    "total_lines_added": 156,
+    "total_lines_removed": 23
+  },
+  "context_window": {
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "context_window_size": 200000,
+    "used_percentage": null,
+    "remaining_percentage": null,
+    "current_usage": null
+  },
+  "prompt_cache": {
+    "warm": true,
+    "caching_observed": true,
+    "ttl": "1h",
+    "expires_at": 1796345970,
+    "requests": 14,
+    "misses": 2,
+    "hit_ratio": 0.91,
+    "last_miss_at": 1796342220,
+    "last_miss_cause": {
+      "causes": [
+        "tools_changed"
+      ],
+      "tools_added": 2,
+      "tools_removed": 0
+    }
+  },
+  "effort": {
+    "level": "high"
+  },
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": 23.5,
+      "resets_at": 1796351400
+    },
+    "seven_day": {
+      "used_percentage": 91.2,
+      "resets_at": 1796774400
+    }
+  },
+  "pr": {
+    "number": 1234,
+    "url": "https://github.com/example/repo/pull/1234",
+    "review_state": "pending"
+  }
+}

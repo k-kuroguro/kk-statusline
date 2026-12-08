@@ -1,0 +1,31 @@
+{
+  "cwd": "__CWD__",
+  "session_id": "fixture",
+  "transcript_path": "__TRANSCRIPT__",
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5 (1M context)"
+  },
+  "workspace": {
+    "current_dir": "__CWD__",
+    "project_dir": "__CWD__",
+    "added_dirs": [],
+    "repo": {
+      "host": "github.com",
+      "owner": "example",
+      "name": "repo"
+    }
+  },
+  "version": "2.1.300",
+  "effort": {
+    "level": "high"
+  },
+  "context_window": {
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "context_window_size": 200000,
+    "used_percentage": null,
+    "remaining_percentage": null,
+    "current_usage": null
+  }
+}
