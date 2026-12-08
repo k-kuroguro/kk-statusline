@@ -38,12 +38,12 @@ fn render() {
    }
    let mut out = std::io::stdout().lock();
    for line in lines {
-      // 通常の空白は行頭で削られるので置き換える
+      // Claude Code trims leading ASCII spaces, so use NBSP to keep indentation.
       let _ = writeln!(out, "\x1b[0m{}", line.replace(' ', "\u{a0}"));
    }
 }
 
-/// `refresh <key> <kind> ...` は描画から裏で起動される。
+/// Started detached from render, so render never waits on a slow source.
 fn refresh(args: &[String]) {
    let args: Vec<&str> = args.iter().map(String::as_str).collect();
    let Some((key, rest)) = args.split_first() else {
@@ -54,6 +54,7 @@ fn refresh(args: &[String]) {
       ["pr", url] => external::refresh_pr(key, url),
       ["cmd", name, dir] => external::refresh_command(key, name, dir, &read_stdin()),
       ["tokens", path] => transcript::refresh(key, path),
+      ["tail", path] => transcript::build(key, path),
       _ => false,
    }))
    .unwrap_or(false);
@@ -64,13 +65,31 @@ fn main() {
    let args: Vec<String> = std::env::args().skip(1).collect();
    match args.first().map(String::as_str) {
       None => {
-         // 失敗しても exit 0 で何かを出す
+         // Always print something and exit 0, or Claude Code shows a blank status line.
          if catch_unwind(render).is_err() {
             println!("kk-statusline: internal error");
          }
       }
       Some("refresh") => refresh(&args[1..]),
+      Some("clean") => clean(&args[1..]),
       Some("--version") => println!("kk-statusline {}", env!("CARGO_PKG_VERSION")),
-      Some(_) => eprintln!("usage: kk-statusline [--version]"),
+      Some(_) => eprintln!("usage: kk-statusline [--version | clean [--days N]]"),
+   }
+}
+
+/// Entries are rebuilt on demand, so deleting any of them is always safe.
+fn clean(args: &[String]) {
+   let args: Vec<&str> = args.iter().map(String::as_str).collect();
+   let days = match args.as_slice() {
+      [] => None,
+      ["--days", n] => match n.parse::<u64>() {
+         Ok(d) if d >= 1 => Some(d),
+         _ => return eprintln!("usage: kk-statusline clean [--days N] (N must be 1 or more)"),
+      },
+      _ => return eprintln!("usage: kk-statusline clean [--days N]"),
+   };
+   match cache::clean(days) {
+      Ok(n) => println!("removed {n} cache file(s)"),
+      Err(e) => eprintln!("kk-statusline: clean failed: {e}"),
    }
 }

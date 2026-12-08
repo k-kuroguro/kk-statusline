@@ -1,4 +1,4 @@
-//! キャッシュの読み書き、ロック、裏の更新の起動。
+//! Renders must stay fast, so every slow value is read from a cache file and refreshed elsewhere.
 
 use serde_json::Value;
 use std::fs;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// 現在の UNIX 秒。テストは `KK_STATUSLINE_NOW` で固定する。
+/// Tests pin the clock through `KK_STATUSLINE_NOW`, so TTL and age checks are deterministic.
 pub fn now() -> i64 {
    std::env::var("KK_STATUSLINE_NOW")
       .ok()
@@ -35,7 +35,7 @@ pub fn dir() -> Option<PathBuf> {
    Some(dir)
 }
 
-/// FNV-1a。キャッシュのファイル名に使う。
+/// FNV-1a is small and needs no dependency. The hash only has to be stable across runs.
 pub fn key(kind: &str, parts: &[&str]) -> String {
    let mut hash: u64 = 0xcbf29ce484222325;
    for part in parts {
@@ -50,7 +50,7 @@ pub fn read(key: &str) -> Option<Value> {
    serde_json::from_slice(&fs::read(dir()?.join(format!("{key}.json"))).ok()?).ok()
 }
 
-/// 同じディレクトリの一時ファイルに書いて rename する。
+/// A reader must never see a half-written file, so write a temp file and rename it into place.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
    fs::File::create(&tmp)?.write_all(bytes)?;
@@ -74,15 +74,37 @@ fn age(path: &Path) -> Option<u64> {
    )
 }
 
-/// `key` の更新が実行中か、失敗した直後か。
+/// Age is taken from mtime because reads don't update it, so it is the only "last used" signal.
+pub fn clean(max_age_days: Option<u64>) -> std::io::Result<usize> {
+   let Some(dir) = dir() else { return Ok(0) };
+   let limit = max_age_days.map(|d| d.saturating_mul(86_400));
+   let mut removed = 0;
+   for entry in fs::read_dir(&dir)? {
+      let path = entry?.path();
+      if !path.is_file() {
+         continue;
+      }
+      if let Some(limit) = limit
+         && !age(&path).is_some_and(|a| a >= limit)
+      {
+         continue;
+      }
+      if fs::remove_file(&path).is_ok() {
+         removed += 1;
+      }
+   }
+   Ok(removed)
+}
+
+/// A fresh lock or fail marker means a refresh is running or just failed, so don't start another.
 pub fn busy(key: &str, retry: u64, expiry: u64) -> bool {
    let Some(dir) = dir() else { return false };
    let recent = |ext, limit| age(&dir.join(format!("{key}.{ext}"))).is_some_and(|a| a < limit);
    recent("lock", expiry) || recent("fail", retry)
 }
 
-/// `key` の更新を別セッションで始める。実行中か失敗直後なら何もしない。
-/// `payload` は標準入力で渡したい内容で、一時ファイル経由で渡る。
+/// The lock file is the claim, so concurrent renders start only one refresh.
+/// The payload goes through a file because the detached child can't read our stdin.
 pub fn spawn(key: &str, retry: u64, expiry: u64, args: &[&str], payload: Option<&[u8]>) {
    let Some(dir) = dir() else { return };
    if age(&dir.join(format!("{key}.fail"))).is_some_and(|a| a < retry) {
@@ -117,8 +139,8 @@ pub fn spawn(key: &str, retry: u64, expiry: u64, args: &[&str], payload: Option<
          .stdin(input)
          .stdout(Stdio::null())
          .stderr(Stdio::null());
-      // 描画がキャンセルされても更新が続くように切り離す
-      // SAFETY: setsid は async-signal-safe
+      // A render cancelled by the host must not take the refresh down with it.
+      // SAFETY: setsid is async-signal-safe, so it is allowed between fork and exec.
       unsafe {
          command.pre_exec(|| {
             libc::setsid();
@@ -132,7 +154,7 @@ pub fn spawn(key: &str, retry: u64, expiry: u64, args: &[&str], payload: Option<
    }
 }
 
-/// 更新の終了を記録してロックを外す。
+/// Runs even on failure, so the lock never outlives the refresh.
 pub fn finish(key: &str, ok: bool) {
    let Some(dir) = dir() else { return };
    let fail = dir.join(format!("{key}.fail"));
