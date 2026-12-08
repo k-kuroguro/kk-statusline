@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+      - run: mise run test
+      - name: Build
+        run: |
+          rustup target add "${TARGET}"
+          cargo build --release --locked --target "${TARGET}"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="kk-statusline-${GITHUB_REF_NAME}-${TARGET}.tar.gz"
+          tar czf "${archive}" -C "target/${TARGET}/release" kk-statusline
+          gh release create "${GITHUB_REF_NAME}" "${archive}" --generate-notes
