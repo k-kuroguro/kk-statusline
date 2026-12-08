@@ -1,0 +1,189 @@
+# kk-statusline の組み込み既定値。
+# ~/.config/kk-statusline/config.toml に書いた値がこの上に重なる
+# (テーブルはキー単位で重ね、配列は置き換える)。
+
+# settings.json の statusLine.padding と同じ値にする
+padding = 0
+# 私用領域 (Nerd Font) の 1 文字が占める列数
+nerd_font_width = 1
+
+# 名前 = 値。値は "#rrggbb"、0-255 の番号、ANSI 色名
+# (番号は移行元の ccstatusline の 256 色に合わせている)
+[colors]
+model = 30
+effort = 26
+branch = 96
+detached = "cyan"
+pr = 70
+dim = 59
+text = 188
+context = 26
+usage = 30
+cache = 70
+miss = 160
+timer = 30
+add = 70
+del = 160
+warn = "yellow"
+crit = "red"
+behind = "default"
+unmerged = "red"
+staged = "green"
+unstaged = "red"
+untracked = "default"
+stash = "blue"
+
+# 名前 = 最小の端末幅。items.<名前>.at.<breakpoint> が狭い方から順に重なる
+[breakpoints]
+sm = 70
+md = 100
+lg = 140
+
+[symbols]
+separator = "|"
+branch = "⎇ "
+detached = ":"
+reset = "↺"
+worktree = "󰙅"
+ahead = "↑"
+behind = "↓"
+unmerged = "!"
+staged = "+"
+unstaged = "*"
+untracked = "?"
+stash = "$"
+bar_filled = "━"
+bar_empty = "─"
+hot = "󰈸"
+fresh = "●"
+draining = "◑"
+urgent = "◔"
+cold = "󰜗"
+ellipsis = "…"
+
+[git]
+ttl = 5
+retry = 30
+# キャッシュがないときに描画中で git を待つ上限。0 なら待たない
+wait_ms = 800
+
+[pr]
+ttl = 600
+retry = 60
+
+# 行ごとの left / right。内側の配列 (グループ) の間に区切りが入る。
+# { label = "...", items = [...] } でグループにラベルを付けられる。
+[[lines]]
+left = [["model", "effort"], ["branch", "git_status", "git_lines", "worktree"]]
+right = [["pr"]]
+
+[[lines]]
+left = [["context"], ["tokens_in", "tokens_out"]]
+right = [["usage_5h"]]
+
+[[lines]]
+left = [{ label = "cache", items = ["cache_hit", "cache_read", "cache_write", "cache_miss", "cache_timer"] }]
+right = [["usage_7d"]]
+
+# priority は小さいものから先に消す
+[items.model]
+color = "model"
+bold = true
+priority = 100
+
+[items.effort]
+color = "effort"
+priority = 60
+
+[items.branch]
+color = "branch"
+priority = 90
+max_width = 30
+at.lg.max_width = 50
+
+[items.git_status]
+priority = 70
+
+[items.git_lines]
+priority = 40
+
+[items.worktree]
+color = "warn"
+priority = 50
+
+[items.pr]
+color = "pr"
+priority = 65
+max_width = 30
+min_width = 10
+at.md.max_width = 50
+
+[items.context]
+color = "context"
+label = "ctx"
+format = "short"
+at.sm.format = "full"
+priority = 95
+bar_min = 6
+bar_max = 16
+warn = 60
+crit = 80
+
+[items.tokens_in]
+color = "text"
+label = "in"
+priority = 30
+
+[items.tokens_out]
+color = "text"
+label = "out"
+priority = 30
+
+[items.usage_5h]
+color = "usage"
+label = "5h"
+priority = 85
+bar_min = 6
+bar_max = 16
+warn = 70
+crit = 90
+
+[items.usage_7d]
+color = "usage"
+label = "7d"
+priority = 80
+bar_min = 6
+bar_max = 16
+warn = 70
+crit = 90
+
+[items.cache_hit]
+color = "cache"
+label = "hr"
+priority = 45
+
+[items.cache_read]
+color = "text"
+label = "r"
+priority = 25
+
+[items.cache_write]
+color = "text"
+label = "w"
+priority = 25
+
+[items.cache_miss]
+color = "miss"
+label = "last miss"
+priority = 35
+
+[items.cache_timer]
+color = "timer"
+priority = 75
+
+# 任意コマンドの項目 (項目名は "cmd.<name>"。lines に並べて使う)
+# [commands.example]
+# command = "date +%H:%M"
+# ttl = 60
+# timeout = 5
+# retry = 30
