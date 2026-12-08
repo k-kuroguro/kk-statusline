@@ -1,0 +1,9 @@
+[tools]
+rust = { version = "1.100.0", profile = "default" }
+"aqua:sharkdp/hyperfine" = "2.0.0"
+
+[tasks.test]
+run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "cargo test"]
+
+[tasks.bench]
+run = "scripts/bench.sh"
