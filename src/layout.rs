@@ -1,4 +1,4 @@
-//! 行の組み立て。左右寄せ、バーの伸縮、はみ出したときの削り方。
+//! Widths depend on the final text, so layout runs only after every item has its content.
 
 use crate::config::{Config, Group, Item};
 use crate::items::{Content, Context};
@@ -7,7 +7,7 @@ use crate::text::{self, paint};
 struct Piece {
    item: Item,
    content: Content,
-   /// 項目のあるグループ。(行、右側か、グループ番号)
+   /// The place is what keeps items in their configured order across moves.
    place: (usize, bool, usize),
 }
 
@@ -16,10 +16,10 @@ struct GroupLabel {
    label: String,
 }
 
-/// 設定の誤りで巨大な文字列を作らないための上限。
+/// A typo in `bar_max` must not allocate an absurdly long bar.
 const MAX_BAR: usize = 200;
 
-/// 左右の間に最低限空ける列数。
+/// Keeps left and right text from touching when the row is full.
 const GAP: usize = 2;
 
 fn collect(context: &Context, columns: usize) -> (Vec<Piece>, Vec<GroupLabel>, usize) {
@@ -27,7 +27,7 @@ fn collect(context: &Context, columns: usize) -> (Vec<Piece>, Vec<GroupLabel>, u
    let mut pieces = Vec::new();
    let mut labels = Vec::new();
    let mut rows = config.lines.len();
-   // 幅で別の行へ移した項目は、移動先の末尾に新しいグループとして足す
+   // A moved item gets its own group, so it doesn't merge into the target's existing one.
    let mut moved = 1000;
    for (row, line) in config.lines.iter().enumerate() {
       for (right, groups) in [(false, &line.left), (true, &line.right)] {
@@ -80,7 +80,7 @@ fn bar(config: &Config, percent: f64, length: usize, color: &str) -> String {
    paint(config, color, &bar)
 }
 
-/// `bar_length` はバーの長さ、`limit` は切り詰める本文の上限。
+/// A bar can shrink to zero when space runs out; the tail then stands alone.
 fn render_piece(config: &Config, piece: &Piece, bar_length: usize, limit: usize) -> String {
    let mut out = String::new();
    if let Some(label) = &piece.item.label {
@@ -154,7 +154,7 @@ fn render_side(
       .join(&separator)
 }
 
-/// バーの長さを決める。同じ組のバーは行をまたいで同じ長さにする。
+/// Right-side bars share one length across rows so their edges line up.
 fn bar_lengths(
    config: &Config,
    pieces: &[Piece],
@@ -175,19 +175,24 @@ fn bar_lengths(
       })
       .collect();
    for row in 0..rows {
-      let used = row_width(config, pieces, labels, row, &lengths, limits);
-      let mut slack = available.saturating_sub(used);
+      // Symbol widths don't scale linearly, so measure the real row after each cell.
+      let mut frozen = vec![false; pieces.len()];
       loop {
          let mut grew = false;
          for (i, p) in pieces.iter().enumerate() {
-            if slack > 0
-               && p.place.0 == row
-               && is_bar(p)
-               && lengths[i] < p.item.bar_max.min(MAX_BAR)
+            if frozen[i]
+               || p.place.0 != row
+               || !is_bar(p)
+               || lengths[i] >= p.item.bar_max.min(MAX_BAR)
             {
-               lengths[i] += 1;
-               slack -= 1;
+               continue;
+            }
+            lengths[i] += 1;
+            if row_width(config, pieces, labels, row, &lengths, limits) <= available {
                grew = true;
+            } else {
+               lengths[i] -= 1;
+               frozen[i] = true;
             }
          }
          if !grew {
@@ -195,7 +200,7 @@ fn bar_lengths(
          }
       }
    }
-   // 右端のバーは縦に揃える
+   // Right-side bars must line up vertically.
    let aligned = |p: &Piece| p.place.1 && is_bar(p);
    if let Some(shortest) = pieces
       .iter()
@@ -236,7 +241,7 @@ pub fn render(context: &Context, columns: usize) -> Vec<String> {
    let (mut pieces, labels, rows) = collect(context, columns);
    let mut limits = vec![usize::MAX; pieces.len()];
 
-   // バーは最小長でも入らなければ、まず本文を切り詰め、次に優先度の低い項目を消す
+   // Bars can't shrink much, so text is cut first and low-priority items are dropped last.
    for row in 0..rows {
       loop {
          let minimum: Vec<usize> = pieces
